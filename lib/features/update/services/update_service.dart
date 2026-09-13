@@ -33,6 +33,24 @@ class UpdateService {
   @visibleForTesting
   http.Client client = http.Client();
 
+  /// What to send as `Authorization: Bearer ...` on the manifest request, or
+  /// empty for a public manifest.
+  ///
+  /// A FUNCTION, not a string, because the interesting case is the one that
+  /// changes: a private store where the token is the signed-in user's and is
+  /// refreshed behind the app's back. Reading it per request costs nothing and
+  /// means the caller never has to remember to push a new value in here.
+  ///
+  /// Defaults to the build-time [AppConfig.updateAuthToken], which is empty
+  /// for every public app. Override it in `main.dart` for an app whose store
+  /// is gated:
+  ///
+  /// ```dart
+  /// updateService.authToken = () async => authService.accessToken ?? '';
+  /// ```
+  Future<String> Function() authToken =
+      () async => AppConfig.updateAuthToken;
+
   static const String _promptedKey = 'update_prompted_version';
 
   static const Duration _timeout = Duration(seconds: 5);
@@ -66,16 +84,29 @@ class UpdateService {
 
     try {
       final PackageInfo packageInfo = await PackageInfo.fromPlatform();
+      final String token = await _token();
       final http.Response response = await client
-          .get(Uri.parse(AppConfig.updateManifestUrl))
+          .get(
+            Uri.parse(AppConfig.updateManifestUrl),
+            headers: <String, String>{
+              if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+            },
+          )
           .timeout(_timeout);
 
       if (response.statusCode != 200) {
-        crashService.logError(
-          error: 'UpdateService: manifest returned ${response.statusCode} '
-              'for ${AppConfig.updateManifestUrl}',
-          stackTrace: StackTrace.current,
-        );
+        // 401 AND 403 ARE NOT ERRORS WORTH REPORTING. On a gated store they
+        // are the ordinary answer for somebody whose access has lapsed, and
+        // logging them would fill the crash reporter with expired
+        // subscriptions. Every other status is still a fault in something we
+        // control.
+        if (response.statusCode != 401 && response.statusCode != 403) {
+          crashService.logError(
+            error: 'UpdateService: manifest returned ${response.statusCode} '
+                'for ${AppConfig.updateManifestUrl}',
+            stackTrace: StackTrace.current,
+          );
+        }
 
         return UpdateCheck.none;
       }
@@ -128,6 +159,13 @@ class UpdateService {
   }
 
   /// The URL the "Update now" button opens, or empty when none resolves.
+  ///
+  /// On a sideload build this is the APK rather than a store listing, and the
+  /// dialog opens it the same way it opens everything else -- the browser
+  /// downloads it and Android's own package installer takes over. That hop
+  /// costs two taps against an in-app installer, and buys not holding
+  /// `REQUEST_INSTALL_PACKAGES`, which is a restricted permission that has to
+  /// be justified to Play and that this app has no other reason to want.
   Future<String> resolveStoreUrl(UpdateCheck result) async {
     if (kIsWeb) {
       return '';
@@ -140,7 +178,23 @@ class UpdateService {
       isAndroid: Platform.isAndroid,
       packageName: packageInfo.packageName,
       appStoreId: const String.fromEnvironment('APP_STORE_ID'),
+      apkUrl: result.info.apkUrl,
+      isSideload: AppConfig.isSideload,
     );
+  }
+
+  /// The bearer token, or empty. A provider that throws is treated as "no
+  /// token" rather than as a failed check: an update prompt is a convenience,
+  /// and one that a broken auth refresh can suppress is better than one it can
+  /// crash.
+  Future<String> _token() async {
+    try {
+      return (await authToken()).trim();
+    } catch (error, stack) {
+      crashService.logError(error: error, stackTrace: stack);
+
+      return '';
+    }
   }
 }
 

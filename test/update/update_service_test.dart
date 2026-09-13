@@ -198,4 +198,84 @@ void main() {
       expect(storeUrlFor(manifestUrl: '', isAndroid: false), isEmpty);
     });
   });
+
+  group('storeUrlFor on a sideload build', () {
+    const String apk = 'https://apps.sapidlabs.com/apk/slapp-1.4.0.apk';
+
+    test('sends Android to the APK, over a store URL that is also set', () {
+      // The manifest is shared between the Play build and the sideloaded one,
+      // so both fields are populated. Which one is followed is the build's
+      // decision, not the manifest's.
+      expect(
+        storeUrlFor(
+          manifestUrl: 'https://play.google.com/store/apps/details?id=com.x.y',
+          isAndroid: true,
+          apkUrl: apk,
+          isSideload: true,
+        ),
+        apk,
+      );
+    });
+
+    test('a Play build ignores the APK even when the manifest offers one', () {
+      // The whole point of the compile-time gate. An app distributed through
+      // Play may not update itself by another route, and this is the assertion
+      // that says the shipped binary cannot.
+      expect(
+        storeUrlFor(
+          manifestUrl: '',
+          isAndroid: true,
+          packageName: 'com.x.y',
+          apkUrl: apk,
+        ),
+        'https://play.google.com/store/apps/details?id=com.x.y',
+      );
+    });
+
+    test('iOS never follows an APK, sideload build or not', () {
+      // There is no such thing as a sideloaded iOS build here: that channel is
+      // TestFlight, which is a store listing like any other.
+      expect(
+        storeUrlFor(
+          manifestUrl: '',
+          isAndroid: false,
+          appStoreId: '12345',
+          apkUrl: apk,
+          isSideload: true,
+        ),
+        'https://apps.apple.com/app/id12345',
+      );
+    });
+
+    test('falls back to the store when the manifest names no APK', () {
+      // A sideload build of an app not yet in the personal store still has a
+      // working Update button rather than a dead one.
+      expect(
+        storeUrlFor(
+          manifestUrl: '',
+          isAndroid: true,
+          packageName: 'com.x.y',
+          isSideload: true,
+        ),
+        'https://play.google.com/store/apps/details?id=com.x.y',
+      );
+    });
+  });
+
+  group('the manifest entry carries the sideload APK', () {
+    test('apkUrl is read, and is empty when absent', () {
+      final AppUpdateInfo? withApk = parseUpdateManifest(
+        '{"android": {"latest": "1.4.0", '
+        '"apkUrl": "https://apps.sapidlabs.com/apk/slapp-1.4.0.apk"}}',
+        isAndroid: true,
+      );
+      expect(withApk?.apkUrl, endsWith('slapp-1.4.0.apk'));
+
+      final AppUpdateInfo? without = parseUpdateManifest(
+        '{"android": {"latest": "1.4.0"}}',
+        isAndroid: true,
+      );
+      expect(without?.apkUrl, isEmpty);
+    });
+  });
 }

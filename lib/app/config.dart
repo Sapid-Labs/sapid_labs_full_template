@@ -47,6 +47,39 @@ class AppConfig {
   static const String updateManifestUrl =
       'https://sapidlabs.com/app-updates/$urlSlug.json';
 
+  /// Whether this binary was built to be handed out directly rather than
+  /// through a store: `flutter build apk --dart-define=SIDELOAD=true`.
+  ///
+  /// It turns on exactly one behaviour -- "Update now" downloads the APK named
+  /// in the manifest instead of opening a store listing. It is a compile-time
+  /// constant and not a manifest field or a remote flag ON PURPOSE. Google
+  /// Play's policy is that an app distributed through Play may not update
+  /// itself by any other route, so the property that matters is not "the Play
+  /// build does not do this today" but "the Play build cannot be made to do
+  /// this" -- which only a build-time define gives you. A remote switch would
+  /// put the policy violation one JSON edit away.
+  ///
+  /// It follows that an app on Play and an app in the personal store are two
+  /// builds of the same source, not one artifact used twice.
+  static const bool isSideload =
+      bool.fromEnvironment('SIDELOAD');
+
+  /// A bearer token sent with the update manifest request, when there is one.
+  ///
+  /// Empty by default, which is every app whose manifest is public. It exists
+  /// for the case where the manifest -- and the APK beside it -- sit behind a
+  /// gate: a private store for family, and later a paid one. Retrofitting an
+  /// auth header onto a fleet of shipped binaries is not possible, so the
+  /// header is here from the start and simply carries nothing.
+  ///
+  /// A DEFINE IS THE WRONG HOME FOR A PER-USER TOKEN and this is deliberately
+  /// only the shared-secret case: one value baked into a build handed to a
+  /// known group. When access becomes per person, [UpdateService.authToken]
+  /// is the seam -- point it at the signed-in user's token and leave this
+  /// empty.
+  static const String updateAuthToken =
+      String.fromEnvironment('UPDATE_AUTH_TOKEN');
+
   static const String instagramUsername = 'sapidlabs';
   static const String threadsUsername = 'sapid_labs';
   static const String cta = "Build A Better App";

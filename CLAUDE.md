@@ -290,6 +290,44 @@ resolves to "show nothing". A version check that can hold the app closed is wors
 version check. `test/update/` covers the version compare, the manifest parse, the
 urgency decision, the store-URL fallbacks and both dialog shapes.
 
+### The sideload channel
+
+The same machinery hands an app out directly, for a personal store rather than Play. Add
+`apkUrl` to the Android entry and build with the define:
+
+```json
+{ "android": { "latest": "1.4.0", "apkUrl": "https://apps.example.com/apk/slapp-1.4.0.apk" } }
+```
+
+```bash
+flutter build apk --release --dart-define=SIDELOAD=true
+```
+
+"Update now" then opens the APK instead of a store listing. The browser downloads it and
+Android's package installer takes over — two taps more than an in-app installer, and it
+buys not holding `REQUEST_INSTALL_PACKAGES`, a restricted permission that has to be
+justified to Play and that the app has no other reason to want.
+
+**`SIDELOAD` is a compile-time constant and must stay one.** Play's policy is that an app
+distributed through Play may not update itself by any other route, so what matters is not
+that the Play build does not do this but that it *cannot be made to* — which only a
+build-time define gives you. A remote flag would put the violation one JSON edit away. It
+follows that a Play app and a personal-store app are two builds of one source, not one
+artifact used twice. `iOS ignores `apkUrl` entirely: that channel is TestFlight, which is a
+store listing like any other.
+
+`UpdateService.authToken` is the seam for a gated store. It defaults to the
+`UPDATE_AUTH_TOKEN` define (empty everywhere public) and is a `Future<String> Function()`
+so a per-user token can be read fresh per request:
+
+```dart
+updateService.authToken = () async => authService.accessToken ?? '';
+```
+
+It sends `Authorization: Bearer …` on the manifest request. 401 and 403 are treated as
+"show nothing" and are **not** logged to the crash reporter — on a gated store they are the
+ordinary answer for lapsed access, not a fault.
+
 ## Claude Skills
 
 Available skills for working with this template:

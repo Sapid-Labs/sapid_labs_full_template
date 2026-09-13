@@ -11,11 +11,18 @@
 ///     "latest": "1.4.0",
 ///     "minSupported": "1.2.0",
 ///     "notes": "Faster sync and a fix for the paywall.",
-///     "storeUrl": "https://play.google.com/store/apps/details?id=com.x.y"
+///     "storeUrl": "https://play.google.com/store/apps/details?id=com.x.y",
+///     "apkUrl": "https://apps.sapidlabs.com/apk/slapp-1.4.0.apk"
 ///   },
 ///   "ios": { "latest": "1.4.0", "minSupported": "1.2.0" }
 /// }
 /// ```
+///
+/// `apkUrl` is the sideload channel: the same app handed out directly rather
+/// than through a store. It is only ever used by a build that was compiled
+/// with `--dart-define=SIDELOAD=true`, so the store builds cannot follow it
+/// even if a manifest sets it -- see [AppConfig.isSideload], and the reason
+/// there, which is Play policy rather than taste.
 ///
 /// Every field is optional. A missing or unparseable field reads as empty and
 /// downgrades the prompt rather than throwing, because a malformed manifest
@@ -26,6 +33,7 @@ class AppUpdateInfo {
     this.minSupportedVersion = '',
     this.releaseNotes = '',
     this.storeUrl = '',
+    this.apkUrl = '',
   });
 
   factory AppUpdateInfo.fromJson(Map<String, dynamic> json) => AppUpdateInfo(
@@ -33,6 +41,7 @@ class AppUpdateInfo {
         minSupportedVersion: _string(json['minSupported']),
         releaseNotes: _string(json['notes']),
         storeUrl: _string(json['storeUrl']),
+        apkUrl: _string(json['apkUrl']),
       );
 
   /// The newest version published to this platform's store.
@@ -51,6 +60,15 @@ class AppUpdateInfo {
   /// Where "Update now" sends the user. Optional: [storeUrlFor] falls back to
   /// the Play listing for the running package when this is empty.
   final String storeUrl;
+
+  /// The APK for [latestVersion], for apps handed out directly instead of
+  /// through Play. Ignored entirely unless this is a sideload build.
+  ///
+  /// Android will only install it over the running app if it carries the same
+  /// signing key, which is the property that makes this safe to point at a
+  /// plain URL: a substituted APK cannot replace the installed app, it can
+  /// only fail to install.
+  final String apkUrl;
 
   static String _string(Object? value) =>
       value is String ? value.trim() : '';
