@@ -40,6 +40,13 @@ class SubscriptionService extends ChangeNotifier {
         reportMissingPurchasesKey('slapp');
         return;
       }
+      // RevenueCat KILLS a release app that carries a test key ("Wrong API Key ...
+      // The app will close now", Trinkets 2026-11-04). Treat one as no key: the
+      // app runs, sells nothing, and says so in the crash log.
+      if (kReleaseMode && isTestPurchasesKey(key)) {
+        reportTestPurchasesKey('slapp');
+        return;
+      }
 
       final configuration = PurchasesConfiguration(key);
 

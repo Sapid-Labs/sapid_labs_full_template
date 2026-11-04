@@ -48,3 +48,20 @@ void reportMissingPurchasesKey(String app) {
     stackTrace: StackTrace.current,
   );
 }
+
+/// A RevenueCat Test Store key (`test_...`). Fine in debug; RevenueCat closes a
+/// release build that is configured with one.
+bool isTestPurchasesKey(String key) => key.startsWith('test_');
+
+/// A release build was given a test key. Reported, never configured.
+void reportTestPurchasesKey(String app) {
+  debugPrint('SubscriptionService: a RevenueCat TEST key in a release build.');
+  crashService.logError(
+    error: StateError(
+      'RevenueCat test key in a release build of $app. Put the production '
+      'key (goog_/appl_) in assets/config.json; until then no user can '
+      'subscribe. RevenueCat would otherwise close the app on launch.',
+    ),
+    stackTrace: StackTrace.current,
+  );
+}
